@@ -1,6 +1,6 @@
-# 合成大基米 · 摸鱼游乐场（Demo v0.1）
+# 合成大基米 · Merge Grand Hakimi（Demo v0.1）
 
-纯前端零依赖、开箱即玩的弱智摸鱼 Web 小游戏合集，首期内置 **《合成大基米》**（哈基米 × Astra × 千问 11 级进化合成）。资源全量压缩至约 `158 KB`，无任何外部 CDN 依赖，可直接部署到 **GitHub Pages** 或 **Cloudflare Pages**。
+纯前端零依赖、开箱即玩的摸鱼 Web 小游戏 **《合成大基米》（Merge Grand Hakimi）**（哈基米 × Astra × 千问 11 级进化合成）。资源全量压缩至约 `158 KB`，无任何外部 CDN 依赖，可直接部署到 **GitHub Pages** 或 **Cloudflare Pages**。
 
 ## 特性
 
@@ -16,7 +16,7 @@
 ### 方式一：GitHub Pages
 1. 在 GitHub 新建一个公开仓库并推送本目录全部文件到 `main` 分支；
 2. 打开仓库 **Settings → Pages → Source** 选择 **`Deploy from a branch`**，分支选 `main` / `/(root)`，点击 **Save**；
-3. 等待约 30 秒即可通过 `https://<你的用户名>.github.io/<仓库名>/` 直接打开游玩。
+3. 等待约 30 秒即可通过 `https://hach1imi.github.io/merge-grand-hakimi/` 直接打开游玩。
 
 ### 方式二：Cloudflare Pages（免费支持私有仓库）
 1. 登录 Cloudflare Dashboard → **Workers & Pages → Create → Pages → Connect to Git**；
