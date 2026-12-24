@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>合成大基米 · 摸鱼游乐场</title>
+  <link id="favicon" rel="icon" type="image/png" href="assets/favicon.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Main Arcade App -->
+  <div id="arcadeApp" class="arcade-shell">
+    <header class="topbar">
+      <div class="brand">
+        <img src="assets/favicon.png" alt="哈基米" class="brand-icon" />
+        <div>
+          <h1>合成大基米 <span class="badge">v0.1</span></h1>
+          <p class="subtitle">哈基米 × Astra × 千问 · 摸鱼游乐场</p>
+        </div>
+      </div>
+      <div class="toolbar">
+        <button id="btnSound" class="tool-btn" type="button" title="默认静音，点击开关合成音效">🔇 静音</button>
+        <button id="btnShake" class="tool-btn accent" type="button" title="每局 1 次反重力摇猫盆">🛸 摇一摇 (1)</button>
+        <button id="btnRestart" class="tool-btn" type="button" title="重新开始">↻ 重开</button>
+        <button id="btnBoss" class="tool-btn boss" type="button" title="老板键：按 Esc 或 ` 秒切假监控面板">📊 老板键 (Esc)</button>
+      </div>
+    </header>
+
+    <main class="stage-grid">
+      <!-- Left / Center: Game Bowl -->
+      <section class="bowl-panel">
+        <div class="hud-row">
+          <div class="stat-card">
+            <span class="stat-label">当前分数</span>
+            <strong id="scoreVal" class="stat-val">0</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">历史最高</span>
+            <strong id="bestVal" class="stat-val gold">0</strong>
+          </div>
+          <div class="stat-card next-card">
+            <span class="stat-label">下一个</span>
+            <canvas id="nextCanvas" width="52" height="52"></canvas>
+          </div>
+        </div>
+
+        <div id="quipBar" class="quip-bar">🐾 移动鼠标或 ←/→ 瞄准，点击 / 空格投放，按 Esc 秒切监控面板！</div>
+
+        <div class="canvas-wrap">
+          <canvas id="gameCanvas" width="420" height="560"></canvas>
+
+          <!-- Game Over Overlay -->
+          <div id="gameOverOverlay" class="overlay hidden">
+            <div class="overlay-card">
+              <div class="overlay-emoji">😿</div>
+              <h2>猫盆溢出啦！</h2>
+              <p id="overSummary" class="over-summary">本局得分 0</p>
+              <div class="over-stats">
+                <div><span>本局得分</span><strong id="overScore">0</strong></div>
+                <div><span>历史最高</span><strong id="overBest">0</strong></div>
+                <div><span>最高形态</span><strong id="overMaxTier">小鱼干</strong></div>
+              </div>
+              <button id="btnPlayAgain" class="primary-btn" type="button">🐾 再来一局</button>
+            </div>
+          </div>
+        </div>
+
+        <p class="controls-hint">
+          操作：鼠标移动 + 左键投放 · 触屏拖动松手 · 键盘 <code>←</code><code>→</code> / <code>A</code><code>D</code> + <code>Space</code> · <code>Esc</code> 老板键
+        </p>
+      </section>
+
+      <!-- Right: Evolution Ladder & Tips -->
+      <aside class="side-panel">
+        <div class="card">
+          <div class="card-title">✨ 11 级进化图鉴</div>
+          <div id="evoList" class="evo-list"></div>
+        </div>
+
+        <div class="card tips-card">
+          <div class="card-title">🐾 摸鱼小贴士</div>
+          <ul>
+            <li><strong>默认静音</strong>：绝不突然外放音效社死，放心点开。</li>
+            <li><strong>老板键</strong>：随时按 <code>Esc</code> 或 <code>`</code> 0.01 秒切换成 CI 构建监控面板，自动暂停游戏。</li>
+            <li><strong>连消暴击</strong>：连续合成叠加 Combo 倍率；两个满级<strong>究极星辉大基米</strong>相撞会触发 <strong>+500 大爆炸清场</strong>！</li>
+            <li><strong>反重力摇一摇</strong>：卡住时每局可点一次「🛸 摇一摇」用反重力救场。</li>
+          </ul>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Boss Key Disguise: Boring Realistic DevOps / CI Pipeline Monitor -->
+  <div id="bossScreen" class="boss-screen hidden" aria-hidden="true">
+    <header class="boss-header">
+      <div class="boss-title">
+        <span class="status-dot"></span>
+        <span>CI Pipeline Monitor</span>
+        <span class="boss-env">prod-us-east-1</span>
+        <span class="boss-branch">main @ 12b6504</span>
+      </div>
+      <div class="boss-meta">
+        <span>Build #4821 · Passing</span>
+        <span>Uptime 99.98%</span>
+        <button id="btnBossExit" class="boss-exit-btn" type="button" title="返回游戏 (Esc)">Refresh</button>
+      </div>
+    </header>
+
+    <div class="boss-body">
+      <div class="boss-metrics">
+        <div class="boss-metric">
+          <span>API p95 Latency</span>
+          <strong id="bossLatency">41.8 ms</strong>
+          <small>nominal (&lt; 80 ms)</small>
+        </div>
+        <div class="boss-metric">
+          <span>Worker Pool</span>
+          <strong>16 / 16 active</strong>
+          <small>queue depth: 2</small>
+        </div>
+        <div class="boss-metric">
+          <span>Test Suite</span>
+          <strong>428 / 428 passed</strong>
+          <small>0 failed · 3 skipped</small>
+        </div>
+        <div class="boss-metric">
+          <span>Memory RSS</span>
+          <strong id="bossMem">1.42 GB</strong>
+          <small>limit: 4.00 GB</small>
+        </div>
+      </div>
+
+      <div class="boss-grid">
+        <div class="boss-panel">
+          <div class="boss-panel-head">Pipeline Stages</div>
+          <table class="boss-table">
+            <thead>
+              <tr><th>Stage</th><th>Status</th><th>Duration</th><th>Runner</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>checkout &amp; cache-restore</td><td class="ok">PASSED</td><td>4.2s</td><td>linux-x64-04</td></tr>
+              <tr><td>lint &amp; typecheck</td><td class="ok">PASSED</td><td>11.8s</td><td>linux-x64-04</td></tr>
+              <tr><td>unit-tests (shard 1/4..4/4)</td><td class="ok">PASSED</td><td>38.4s</td><td>linux-x64-07</td></tr>
+              <tr><td>integration-smoke</td><td class="ok">PASSED</td><td>24.1s</td><td>linux-x64-02</td></tr>
+              <tr><td>artifact-bundle-verify</td><td class="run">RUNNING</td><td id="bossDur">12.4s</td><td>linux-x64-09</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="boss-panel">
+          <div class="boss-panel-head">Live Runner Output</div>
+          <pre id="bossLogs" class="boss-logs"></pre>
+        </div>
+      </div>
+    </div>
+
+    <footer class="boss-footer">
+      <span>Internal Build Telemetry Console · Read-Only View</span>
+      <button id="btnSecretResume" class="secret-paw" type="button" title="按 Esc 或点此回到摸鱼">v4.12.0 🐾</button>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
