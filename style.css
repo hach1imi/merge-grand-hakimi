@@ -36,7 +36,50 @@ html, body {
 .arcade-shell {
   max-width: 960px;
   margin: 0 auto;
-  padding: 14px 16px 26px;
+  padding: 12px 16px 26px;
+}
+
+.game-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.nav-pill {
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 7px 14px;
+  border-radius: 999px;
+  color: #cbc6eb;
+  background: rgba(24, 21, 52, 0.72);
+  border: 1px solid rgba(167, 139, 250, 0.24);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.nav-pill:hover {
+  transform: translateY(-1px);
+  border-color: rgba(94, 234, 212, 0.55);
+  color: #ffffff;
+}
+
+.nav-pill.active {
+  color: #0e0b20;
+  background: linear-gradient(135deg, #c4b5fd, #5eead4);
+  border-color: transparent;
+}
+
+.nav-hot {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(251, 113, 133, 0.25);
+  color: #fecdd3;
 }
 
 .topbar {

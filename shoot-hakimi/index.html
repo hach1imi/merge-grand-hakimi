@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>向基米开炮 · 抖音广告真·还原版</title>
+  <link id="favicon" rel="icon" type="image/png" href="../assets/favicon.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="arcadeApp" class="arcade-shell">
+    <nav class="game-nav" aria-label="摸鱼游乐场切换">
+      <a href="../index.html" class="nav-pill">🐱 合成大基米</a>
+      <a href="./index.html" class="nav-pill active">🔫 向基米开炮 <span class="nav-hot">NEW</span></a>
+    </nav>
+
+    <header class="topbar">
+      <div class="brand">
+        <img src="../assets/t9_hakimi_hiss.png" alt="向基米开炮" class="brand-icon" />
+        <div>
+          <h1>向基米开炮 <span class="badge">真·广告还原</span></h1>
+          <p class="subtitle">打爆左右红蓝倍率门 · 投喂暴走哈基米军团</p>
+        </div>
+      </div>
+      <div class="toolbar">
+        <button id="btnSound" class="tool-btn" type="button" title="默认静音，点击开关音效">🔇 静音</button>
+        <button id="btnPause" class="tool-btn" type="button" title="暂停 / 继续 (P)">⏸ 暂停</button>
+        <button id="btnRestart" class="tool-btn" type="button" title="重新开始">↻ 重开</button>
+        <button id="btnBoss" class="tool-btn boss" type="button" title="老板键：按 Esc 或 ~ 秒切假监控面板">📊 老板键 (Esc)</button>
+      </div>
+    </header>
+
+    <main class="stage-grid">
+      <section class="bridge-panel">
+        <div class="hud-row">
+          <div class="stat-card">
+            <span class="stat-label">当前波次</span>
+            <strong id="waveVal" class="stat-val mint">Wave 1</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">投喂得分</span>
+            <strong id="scoreVal" class="stat-val">0</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">历史最高</span>
+            <strong id="bestVal" class="stat-val gold">0</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">防线鱼干</span>
+            <strong id="hpVal" class="stat-val hearts">❤️❤️❤️</strong>
+          </div>
+        </div>
+
+        <div id="quipBar" class="quip-bar">🔫 左右滑动瞄准红蓝倍率门，开枪能把红门洗白成蓝门！按 Esc 切监控面板</div>
+
+        <div class="canvas-wrap">
+          <canvas id="gameCanvas" width="440" height="620"></canvas>
+
+          <!-- Start Overlay -->
+          <div id="startOverlay" class="overlay">
+            <div class="overlay-card">
+              <div class="overlay-emoji">🔫🐱</div>
+              <h2>向基米开炮！</h2>
+              <p class="over-summary">拒绝抖音假广告诈骗！这回点进来<strong>真的是左右打门涨倍率、滚桶开大白龙空袭</strong>！</p>
+              <ul class="mini-rules">
+                <li><strong>自动连射</strong>：鼠标 / 触屏左右滑动，或键盘 <code>←</code><code>→</code> / <code>A</code><code>D</code></li>
+                <li><strong>红门可洗白</strong>：对着红色减益门狂射，数值一路涨成<strong>蓝色巨额增益</strong>！</li>
+                <li><strong>打爆滚桶</strong>：解锁 🐉 <strong>大白龙全屏空袭</strong>、🔫 <strong>加特林过载</strong>与 🧋 <strong>护盾</strong>！</li>
+              </ul>
+              <button id="btnStart" class="primary-btn" type="button">🚀 立即开炮（默认静音）</button>
+            </div>
+          </div>
+
+          <!-- Game Over Overlay -->
+          <div id="gameOverOverlay" class="overlay hidden">
+            <div class="overlay-card">
+              <div class="overlay-emoji">🐟💨</div>
+              <h2>小鱼干被抢光啦！</h2>
+              <p id="overSummary" class="over-summary">暴走基米军团吃饱喝足扬长而去～</p>
+              <div class="over-stats">
+                <div><span>到达波次</span><strong id="overWave">Wave 1</strong></div>
+                <div><span>投喂退散</span><strong id="overKills">0 只</strong></div>
+                <div><span>最高炮兵</span><strong id="overSquad">1 人</strong></div>
+              </div>
+              <div class="over-stats two">
+                <div><span>本局得分</span><strong id="overScore">0</strong></div>
+                <div><span>历史最高</span><strong id="overBest">0</strong></div>
+              </div>
+              <button id="btnPlayAgain" class="primary-btn" type="button">🔫 再战一波</button>
+            </div>
+          </div>
+        </div>
+
+        <p class="controls-hint">
+          操作：鼠标 / 触屏左右拖动（自动开火） · 键盘 <code>←</code><code>→</code> / <code>A</code><code>D</code> · <code>P</code> 暂停 · <code>Esc</code> 老板键
+        </p>
+      </section>
+
+      <aside class="side-panel">
+        <div class="card">
+          <div class="card-title">⚡ 当前火力面板</div>
+          <div class="power-grid">
+            <div class="power-item"><span>炮兵小队</span><strong id="statSquad">1 人</strong></div>
+            <div class="power-item"><span>单发威力</span><strong id="statDmg">2</strong></div>
+            <div class="power-item"><span>射速</span><strong id="statRate">5.5 /s</strong></div>
+            <div class="power-item"><span>弹道散射</span><strong id="statSpread">1 道</strong></div>
+            <div class="power-item"><span>穿透层数</span><strong id="statPierce">0</strong></div>
+            <div class="power-item"><span>冰冻星晶</span><strong id="statFreeze">未解锁</strong></div>
+          </div>
+          <div id="overdriveBadge" class="overdrive-badge hidden">🔥 加特林过载中！</div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">🎯 抖音广告还原清单</div>
+          <ul class="tips-list">
+            <li><strong>红门洗白术</strong>：遇到 <code>-12 炮兵</code> 或 <code>÷2</code> 红门别急着躲，火力猛就能当场打成 <code>+25</code> / <code>×2</code> 蓝门！</li>
+            <li><strong>乘法门必抢</strong>：<code>×2 炮兵</code> 直接让同屏火力翻倍，满屏小鱼干弹幕爽到飞起。</li>
+            <li><strong>路中滚桶</strong>：打爆滚来的星晶桶能召唤 <strong>🐉 Astra 真龙全屏空袭</strong> 或 <strong>🔫 超级加特林</strong>！</li>
+            <li><strong>巨型 BOSS</strong>：每 4 波刷出一只巨型抢鱼干大基米，打满投喂爆全屏烟花 + 回血！</li>
+            <li><strong>老板键</strong>：随时按 <code>Esc</code> 或 <code>~</code> 秒切假 CI 构建监控面板，自动暂停。</li>
+          </ul>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Boss Key Disguise: Boring Realistic DevOps / CI Pipeline Monitor -->
+  <div id="bossScreen" class="boss-screen hidden" aria-hidden="true">
+    <header class="boss-header">
+      <div class="boss-title">
+        <span class="status-dot"></span>
+        <span>CI Pipeline Monitor</span>
+        <span class="boss-env">prod-us-east-1</span>
+        <span class="boss-branch">main @ 12b6504</span>
+      </div>
+      <div class="boss-meta">
+        <span>Build #4821 · Passing</span>
+        <span>Uptime 99.98%</span>
+        <button id="btnBossExit" class="boss-exit-btn" type="button" title="返回游戏 (Esc)">Refresh</button>
+      </div>
+    </header>
+
+    <div class="boss-body">
+      <div class="boss-metrics">
+        <div class="boss-metric">
+          <span>API p95 Latency</span>
+          <strong id="bossLatency">41.8 ms</strong>
+          <small>nominal (&lt; 80 ms)</small>
+        </div>
+        <div class="boss-metric">
+          <span>Worker Pool</span>
+          <strong>16 / 16 active</strong>
+          <small>queue depth: 2</small>
+        </div>
+        <div class="boss-metric">
+          <span>Test Suite</span>
+          <strong>428 / 428 passed</strong>
+          <small>0 failed · 3 skipped</small>
+        </div>
+        <div class="boss-metric">
+          <span>Memory RSS</span>
+          <strong id="bossMem">1.42 GB</strong>
+          <small>limit: 4.00 GB</small>
+        </div>
+      </div>
+
+      <div class="boss-grid">
+        <div class="boss-panel">
+          <div class="boss-panel-head">Pipeline Stages</div>
+          <table class="boss-table">
+            <thead>
+              <tr><th>Stage</th><th>Status</th><th>Duration</th><th>Runner</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>checkout &amp; cache-restore</td><td class="ok">PASSED</td><td>4.2s</td><td>linux-x64-04</td></tr>
+              <tr><td>lint &amp; typecheck</td><td class="ok">PASSED</td><td>11.8s</td><td>linux-x64-04</td></tr>
+              <tr><td>unit-tests (shard 1/4..4/4)</td><td class="ok">PASSED</td><td>38.4s</td><td>linux-x64-07</td></tr>
+              <tr><td>integration-smoke</td><td class="ok">PASSED</td><td>24.1s</td><td>linux-x64-02</td></tr>
+              <tr><td>artifact-bundle-verify</td><td class="run">RUNNING</td><td id="bossDur">12.4s</td><td>linux-x64-09</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="boss-panel">
+          <div class="boss-panel-head">Live Runner Output</div>
+          <pre id="bossLogs" class="boss-logs"></pre>
+        </div>
+      </div>
+    </div>
+
+    <footer class="boss-footer">
+      <span>Internal Build Telemetry Console · Read-Only View</span>
+      <button id="btnSecretResume" class="secret-paw" type="button" title="按 Esc 或点此回到摸鱼">v4.12.0 🐾</button>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
