@@ -91,64 +91,108 @@
   setupHiDPI();
   window.addEventListener('resize', setupHiDPI);
 
-  // Procedural WebAudio synth (DEFAULT MUTED!)
+  // Procedural WebAudio synth (DEFAULT MUTED! Warm low-passed + compressed bus so it's never harsh)
   let soundOn = false;
   let audioCtx = null;
+  let audioBus = null;
+  let activeVoices = 0;
   let lastShotSfx = 0;
+  let lastTickSfx = 0;
+  let lastPopSfx = 0;
+  let lastBigPopSfx = 0;
+  let tickNoteIdx = 0;
 
   function ensureAudio() {
     if (!audioCtx) {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) audioCtx = new AC();
+      if (AC) {
+        audioCtx = new AC();
+        const lpf = audioCtx.createBiquadFilter();
+        lpf.type = 'lowpass';
+        lpf.frequency.value = 1850;
+        lpf.Q.value = 0.7;
+
+        const comp = audioCtx.createDynamicsCompressor();
+        comp.threshold.value = -20;
+        comp.knee.value = 18;
+        comp.ratio.value = 10;
+        comp.attack.value = 0.004;
+        comp.release.value = 0.14;
+
+        const master = audioCtx.createGain();
+        master.gain.value = 0.52;
+
+        lpf.connect(comp).connect(master).connect(audioCtx.destination);
+        audioBus = lpf;
+      }
     }
     if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
   }
 
-  function tone(freq, dur, type = 'sine', vol = 0.05, slideTo = null) {
-    if (!soundOn || !audioCtx) return;
+  function tone(freq, dur, type = 'sine', vol = 0.04, slideTo = null) {
+    if (!soundOn || !audioCtx || !audioBus || activeVoices >= 8) return;
+    activeVoices += 1;
     const now = audioCtx.currentTime;
     const osc = audioCtx.createOscillator();
     const g = audioCtx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, now);
-    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), now + dur);
     g.gain.setValueAtTime(0.0001, now);
-    g.gain.linearRampToValueAtTime(vol, now + 0.01);
+    g.gain.linearRampToValueAtTime(vol, now + Math.min(0.014, dur * 0.3));
     g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-    osc.connect(g).connect(audioCtx.destination);
+    osc.connect(g).connect(audioBus);
+    osc.onended = () => { activeVoices = Math.max(0, activeVoices - 1); };
     osc.start(now);
     osc.stop(now + dur + 0.02);
   }
 
   function sfxShoot() {
     const now = performance.now();
-    if (now - lastShotSfx < 75) return;
+    if (now - lastShotSfx < 115) return;
     lastShotSfx = now;
-    tone(520 + Math.random() * 70, 0.055, 'triangle', 0.032, 300);
+    // Soft muted bubble thump — cozy and rhythmic even at max fire rate
+    tone(245 + Math.random() * 28, 0.055, 'sine', 0.024, 135);
   }
   function sfxGateTick(isBlue) {
-    tone(isBlue ? 660 : 410, 0.045, 'sine', 0.035, isBlue ? 820 : 480);
+    const now = performance.now();
+    if (now - lastTickSfx < 85) return;
+    lastTickSfx = now;
+    const notes = isBlue ? [392, 440, 494, 523, 587] : [262, 294, 330];
+    const f = notes[tickNoteIdx++ % notes.length];
+    tone(f, 0.055, 'triangle', 0.026, f * 1.06);
   }
   function sfxGateClaim(good) {
     if (good) {
-      tone(523, 0.11, 'triangle', 0.07, 784);
-      setTimeout(() => tone(880, 0.16, 'sine', 0.06, 1175), 65);
+      tone(392, 0.11, 'sine', 0.055, 523);
+      setTimeout(() => tone(587, 0.16, 'triangle', 0.048, 784), 60);
     } else {
-      tone(240, 0.22, 'sawtooth', 0.055, 110);
+      tone(220, 0.20, 'triangle', 0.05, 115);
     }
   }
   function sfxPop(big) {
-    tone(big ? 280 : 460, big ? 0.22 : 0.08, big ? 'sawtooth' : 'sine', big ? 0.07 : 0.04, big ? 90 : 720);
+    const now = performance.now();
+    if (big) {
+      if (now - lastBigPopSfx < 170) return;
+      lastBigPopSfx = now;
+      tone(190, 0.18, 'triangle', 0.055, 82);
+      setTimeout(() => tone(330, 0.12, 'sine', 0.04, 494), 45);
+    } else {
+      if (now - lastPopSfx < 75) return;
+      lastPopSfx = now;
+      tone(290 + Math.random() * 40, 0.07, 'sine', 0.032, 460);
+    }
   }
   function sfxDragon() {
-    tone(320, 0.45, 'sawtooth', 0.06, 880);
-    setTimeout(() => tone(660, 0.35, 'triangle', 0.06, 1320), 110);
+    tone(262, 0.28, 'triangle', 0.055, 523);
+    setTimeout(() => tone(392, 0.28, 'sine', 0.05, 784), 85);
+    setTimeout(() => tone(523, 0.30, 'sine', 0.045, 988), 170);
   }
 
-  // Persistence
+  // Persistence (use Number() so scientific-notation scores restore cleanly!)
   const BEST_KEY = 'shoot_hakimi_best_v1';
-  let bestScore = parseInt(localStorage.getItem(BEST_KEY) || '0', 10) || 0;
-  bestEl.textContent = String(bestScore);
+  const rawBest = Number(localStorage.getItem(BEST_KEY) || '0');
+  let bestScore = Number.isFinite(rawBest) && rawBest > 0 ? rawBest : 0;
 
   // Game state
   let started = false;
@@ -165,24 +209,33 @@
   let maxSquad = 1;
   let hp = 3;
   const MAX_HP = 5;
-  const MAX_SQUAD = 999;
-  const MAX_DAMAGE = 9999;
-  const MAX_RATE = 26.0;
-  const MAX_SPREAD = 9;
-  const MAX_PIERCE = 10;
-  const MAX_FREEZE = 5;
+  const MAX_SQUAD = 1e30;
+  const MAX_DAMAGE = 1e30;
+  const MAX_RATE = 40.0;
+  const MAX_SPREAD = 15;
+  const MAX_PIERCE = 99;
+  const MAX_FREEZE = 10;
 
   function fmtNum(n) {
-    const v = Math.ceil(n);
-    if (v >= 1e6) return (v / 1e6).toFixed(2) + 'M';
-    if (v >= 1e4) return (v / 1e3).toFixed(1) + 'K';
-    return String(v);
+    if (!Number.isFinite(n)) return '∞';
+    const sign = n < 0 ? '-' : '';
+    const a = Math.abs(n);
+    if (a >= 1e12) return sign + a.toExponential(2).replace('+', '');
+    if (a >= 1e9) return sign + (a / 1e9).toFixed(2) + 'B';
+    if (a >= 1e6) return sign + (a / 1e6).toFixed(2) + 'M';
+    if (a >= 1e4) return sign + (a / 1e3).toFixed(1) + 'K';
+    return sign + String(Math.ceil(a));
   }
 
+  bestEl.textContent = fmtNum(bestScore);
+
   function weaponTierInfo() {
-    if (damage >= 300) return { tier: 4, label: '🌈 Lv.4 虹彩真龙炮', color: '#f472b6' };
-    if (damage >= 100) return { tier: 3, label: '⚡ Lv.3 星辉光束', color: '#5eead4' };
-    if (damage >= 25)  return { tier: 2, label: '✦ Lv.2 紫金星芒', color: '#c4b5fd' };
+    if (damage >= 1e12) return { tier: 7, label: '👑 Lv.7 宇宙大基米神罚', color: '#fef08a' };
+    if (damage >= 1e7)  return { tier: 6, label: '⚛️ Lv.6 量子反重力炮', color: '#38bdf8' };
+    if (damage >= 1e4)  return { tier: 5, label: '🌌 Lv.5 银河超新星炮', color: '#e879f9' };
+    if (damage >= 300)  return { tier: 4, label: '🌈 Lv.4 虹彩真龙炮', color: '#f472b6' };
+    if (damage >= 100)  return { tier: 3, label: '⚡ Lv.3 星辉光束', color: '#5eead4' };
+    if (damage >= 25)   return { tier: 2, label: '✦ Lv.2 紫金星芒', color: '#c4b5fd' };
     return { tier: 1, label: '🐟 Lv.1 鱼干弹', color: '#fde68a' };
   }
 
@@ -230,15 +283,15 @@
 
   function updateHUD() {
     waveEl.textContent = `Wave ${wave}`;
-    scoreEl.textContent = String(score);
+    scoreEl.textContent = fmtNum(score);
     if (score > bestScore) {
       bestScore = score;
-      bestEl.textContent = String(bestScore);
+      bestEl.textContent = fmtNum(bestScore);
       try { localStorage.setItem(BEST_KEY, String(bestScore)); } catch (_) {}
     }
     hpEl.textContent = hp > 0 ? '❤️'.repeat(hp) : '💔';
-    statSquadEl.textContent = `${squad} 人`;
-    statDmgEl.textContent = String(Math.round(damage * 10) / 10);
+    statSquadEl.textContent = `${fmtNum(squad)} 人`;
+    statDmgEl.textContent = fmtNum(damage);
     statRateEl.textContent = `${fireRate.toFixed(1)} /s`;
     statSpreadEl.textContent = `${spread} 道`;
     statPierceEl.textContent = pierce > 0 ? `+${pierce}` : '0';
@@ -342,75 +395,85 @@
 
     // Scale gate toughness gently with current DPS so shooting gates always feels responsive & fair!
     const estDps = Math.max(10, currentTotalDps() * 0.65);
-    const stepCost = Math.max(3, Math.round(estDps * 0.08));
+    const stepCost = Math.max(3, estDps * 0.08);
+    const squadStep = Math.max(1, Math.floor(1 + squad * 0.04));
+    const dmgStep = Math.max(1, Math.floor(1 + damage * 0.05));
 
-    if (isTrapFriendly && roll < 0.44) {
+    if (isTrapFriendly && roll < 0.40) {
       // Classic RED negative squad gate that FLIPS BLUE when shot!
-      const startVal = -(4 + Math.floor(Math.random() * 7) + Math.min(28, wave * 2));
+      const startVal = -Math.max(4, Math.floor(squadStep * (6 + Math.random() * 6)));
       return {
         side, x, w, kind: 'squad_add', val: startVal,
-        stepInc: Math.max(1, Math.floor(1 + squad / 45)),
+        stepInc: squadStep,
         stepCost, accum: 0, flash: 0, pop: 0
       };
     }
 
-    if (roll < 0.22 && squad < 500) {
-      // High-hype MULTIPLIER gate (starts red ÷2 on harder waves or blue ×2!)
-      const startDiv = wave >= 2 && Math.random() < 0.52;
+    if (roll < 0.25 && squad < MAX_SQUAD) {
+      // Uncapped MULTIPLIER gate (can flip ÷2 -> ×2 -> ×3 -> ×5 -> ×10!)
+      const startDiv = wave >= 2 && Math.random() < 0.46;
       return {
         side, x, w, kind: 'squad_mul', val: startDiv ? -2 : 2,
-        flipCost: Math.max(14, Math.round(estDps * 0.56)),
+        flipCost: Math.max(14, estDps * 0.52),
         accum: 0, flash: 0, pop: 0
       };
     }
-    if (roll < 0.48 && squad < MAX_SQUAD) {
-      // Positive squad +N gate (scales smoothly for endless runs!)
-      const startVal = 2 + Math.floor(Math.random() * 4) + Math.floor(squad * 0.06);
+    if (roll < 0.42 && damage >= 15 && damage < MAX_DAMAGE) {
+      // Exponential DAMAGE MULTIPLIER gate (×2 -> ×3 -> ×5威力!)
+      return {
+        side, x, w, kind: 'dmg_mul', val: 2,
+        flipCost: Math.max(18, estDps * 0.65),
+        accum: 0, flash: 0, pop: 0
+      };
+    }
+    if (roll < 0.58 && squad < MAX_SQUAD) {
+      // Positive squad +N gate (scales with current squad into K/M/e12!)
+      const startVal = Math.max(2, Math.floor(squadStep * (2 + Math.random() * 4)));
       return {
         side, x, w, kind: 'squad_add', val: startVal,
-        stepInc: Math.max(1, Math.floor(1 + squad / 50)),
+        stepInc: squadStep,
         stepCost, accum: 0, flash: 0, pop: 0
       };
     }
-    if (roll < 0.66 && fireRate < MAX_RATE) {
+    if (roll < 0.72 && fireRate < MAX_RATE) {
       // Fire rate boost (+15% .. +80%)
       return {
         side, x, w, kind: 'rate', val: 12 + Math.floor(Math.random() * 10),
-        stepCost: Math.round(stepCost * 1.15), accum: 0, flash: 0, pop: 0
+        stepCost: stepCost * 1.15, accum: 0, flash: 0, pop: 0
       };
     }
-    if (roll < 0.85 && damage < MAX_DAMAGE) {
-      // Bullet Damage +N (scales cleanly with wave & current damage!)
-      const startDmg = Math.max(1, Math.round(1 + wave * 0.9 + damage * 0.08));
+    if (roll < 0.86 && damage < MAX_DAMAGE) {
+      // Bullet Damage +N (scales cleanly into cosmic territory!)
+      const startDmg = Math.max(1, Math.floor(1 + wave * 0.9 + dmgStep * 3));
       return {
         side, x, w, kind: 'dmg', val: startDmg,
-        stepInc: Math.max(1, Math.round(1 + damage * 0.035)),
-        stepCost: Math.round(stepCost * 1.35), accum: 0, flash: 0, pop: 0
+        stepInc: dmgStep,
+        stepCost: stepCost * 1.3, accum: 0, flash: 0, pop: 0
       };
     }
     if (spread < MAX_SPREAD && roll < 0.92) {
       return {
         side, x, w, kind: 'spread', val: 1,
-        stepCost: Math.round(stepCost * 4), accum: 0, flash: 0, pop: 0
+        stepCost: stepCost * 4, accum: 0, flash: 0, pop: 0
       };
     }
     if (pierce < MAX_PIERCE && Math.random() < 0.55) {
       return {
         side, x, w, kind: 'pierce', val: 1,
-        stepCost: Math.round(stepCost * 4), accum: 0, flash: 0, pop: 0
+        stepCost: stepCost * 4, accum: 0, flash: 0, pop: 0
       };
     }
     if (freezeLevel < MAX_FREEZE) {
       return {
         side, x, w, kind: 'freeze', val: 1,
-        stepCost: Math.round(stepCost * 4), accum: 0, flash: 0, pop: 0
+        stepCost: stepCost * 4, accum: 0, flash: 0, pop: 0
       };
     }
-    // Fallback endless damage scaling if everything else maxed
+    // Endless cosmic multiplier fallback
     return {
-      side, x, w, kind: 'dmg', val: Math.max(5, Math.round(damage * 0.14)),
-      stepInc: Math.max(2, Math.round(damage * 0.04)),
-      stepCost: Math.round(stepCost * 1.3), accum: 0, flash: 0, pop: 0
+      side, x, w, kind: Math.random() < 0.5 ? 'squad_mul' : 'dmg_mul', val: 2,
+      flipCost: Math.max(20, estDps * 0.6),
+      accum: 0, flash: 0, pop: 0
     };
   }
 
@@ -441,10 +504,11 @@
 
   function gateLabel(g) {
     switch (g.kind) {
-      case 'squad_add': return { main: (g.val >= 0 ? `+${g.val}` : `${g.val}`), sub: '炮兵数量' };
-      case 'squad_mul': return { main: g.val > 0 ? `×${g.val}` : `÷2`, sub: g.val > 0 ? '炮兵翻倍!' : '集火洗白→×2' };
+      case 'squad_add': return { main: (g.val >= 0 ? `+${fmtNum(g.val)}` : fmtNum(g.val)), sub: '炮兵数量' };
+      case 'squad_mul': return { main: g.val > 0 ? `×${g.val}` : `÷2`, sub: g.val > 0 ? '🚀 炮兵倍增!' : '集火洗白→×2' };
+      case 'dmg_mul':   return { main: `×${g.val}`, sub: '💥 威力倍增!' };
       case 'rate':      return { main: `+${g.val}%`, sub: '⚡ 射速提升' };
-      case 'dmg':       return { main: `+${g.val}`, sub: '💥 鱼干威力' };
+      case 'dmg':       return { main: `+${fmtNum(g.val)}`, sub: '💥 鱼干威力' };
       case 'spread':    return { main: `散弹 +1`, sub: '🔱 多道扇射' };
       case 'pierce':    return { main: `穿透 +1`, sub: '⚡ 串糖葫芦' };
       case 'freeze':    return { main: `冰冻星晶`, sub: '❄️ 减速哈基米' };
@@ -459,8 +523,10 @@
 
     if (g.kind === 'squad_add') {
       const inc = g.stepInc || 1;
-      while (g.accum >= g.stepCost) {
+      let loops = 0;
+      while (g.accum >= g.stepCost && loops < 24) {
         g.accum -= g.stepCost;
+        loops++;
         const wasNeg = g.val <= 0;
         g.val += inc;
         sfxGateTick(g.val > 0);
@@ -469,19 +535,23 @@
           spawnPopup(g.x + g.w * 0.5, hitY - 12, '✨ 红门洗白成功!', '#5eead4', true);
         }
       }
-    } else if (g.kind === 'squad_mul') {
-      if (g.val < 0 && g.accum >= g.flipCost) {
-        g.val = 2;
+    } else if (g.kind === 'squad_mul' || g.kind === 'dmg_mul') {
+      const nextStep = { '-2': 2, 2: 3, 3: 5, 5: 10 };
+      const nextV = nextStep[g.val];
+      if (nextV && g.accum >= g.flipCost) {
+        const wasNeg = g.val < 0;
+        g.val = nextV;
         g.accum = 0;
+        g.flipCost *= 1.65;
         sfxGateClaim(true);
-        spawnParticles(g.x + g.w * 0.5, hitY, '#5eead4', 22, 220);
-        spawnPopup(g.x + g.w * 0.5, hitY - 14, '✨ 逆天洗白 → ×2!', '#fef08a', true);
-      } else if (g.val === 2 && g.accum >= g.flipCost * 2.1) {
-        g.val = 3;
-        g.accum = 0;
-        sfxGateClaim(true);
-        spawnParticles(g.x + g.w * 0.5, hitY, '#fde047', 24, 240);
-        spawnPopup(g.x + g.w * 0.5, hitY - 14, '🔥 升级至 ×3!!', '#fde047', true);
+        spawnParticles(g.x + g.w * 0.5, hitY, '#fde047', 22, 230);
+        spawnPopup(
+          g.x + g.w * 0.5,
+          hitY - 14,
+          wasNeg ? '✨ 逆天洗白 → ×2!' : `🔥 进化至 ×${nextV}!!`,
+          '#fde047',
+          true
+        );
       }
     } else if (g.kind === 'rate' && g.val < 80) {
       while (g.accum >= g.stepCost && g.val < 80) {
@@ -491,8 +561,10 @@
       }
     } else if (g.kind === 'dmg') {
       const inc = g.stepInc || 1;
-      while (g.accum >= g.stepCost) {
+      let loops = 0;
+      while (g.accum >= g.stepCost && loops < 24) {
         g.accum -= g.stepCost;
+        loops++;
         g.val += inc;
         sfxGateTick(true);
       }
@@ -507,27 +579,41 @@
 
     switch (g.kind) {
       case 'squad_add':
-        squad = Math.max(1, Math.min(MAX_SQUAD, squad + g.val));
+        squad = Math.max(1, Math.min(MAX_SQUAD, Math.floor(squad + g.val)));
         if (squad > maxSquad) maxSquad = squad;
-        spawnPopup(cx, y - 16, g.val >= 0 ? `🔫 炮兵 +${g.val}!` : `💥 炮兵 ${g.val}!`, good ? '#5eead4' : '#fb7185', true);
+        spawnPopup(cx, y - 16, g.val >= 0 ? `🔫 炮兵 +${fmtNum(g.val)}!` : `💥 炮兵 ${fmtNum(g.val)}!`, good ? '#5eead4' : '#fb7185', true);
         setQuip(good
-          ? `🔥 拿到 +${g.val} 炮兵！现在 ${squad} 位星光炮手同屏齐射喵！`
-          : `🙀 踩到红门扣了 ${Math.abs(g.val)} 个炮兵！下次记得先开枪洗白它！`);
+          ? `🔥 拿到 +${fmtNum(g.val)} 炮兵！当前 ${fmtNum(squad)} 位星光炮手同屏齐射喵！`
+          : `🙀 踩到红门扣了 ${fmtNum(Math.abs(g.val))} 个炮兵！下次记得先开枪洗白它！`);
         break;
       case 'squad_mul':
         if (g.val > 0) {
-          squad = Math.min(MAX_SQUAD, squad * g.val);
+          squad = Math.min(MAX_SQUAD, Math.floor(squad * g.val));
           if (squad > maxSquad) maxSquad = squad;
           screenShake = 8;
-          spawnPopup(cx, y - 18, `🚀 炮兵 ×${g.val} → ${squad}人!`, '#fef08a', true);
-          setQuip(`🚀 炮兵直接 ×${g.val} 暴涨到 ${squad} 人！抖音广告里最爽的一幕实现了！`);
+          spawnPopup(cx, y - 18, `🚀 炮兵 ×${g.val} → ${fmtNum(squad)}人!`, '#fef08a', true);
+          setQuip(`🚀 炮兵直接 ×${g.val} 暴涨到 ${fmtNum(squad)} 人！宇宙级人海弹幕启动！`);
         } else {
           squad = Math.max(1, Math.floor(squad / 2));
           screenShake = 7;
-          spawnPopup(cx, y - 18, `😱 炮兵减半 → ${squad}人!`, '#fb7185', true);
+          spawnPopup(cx, y - 18, `😱 炮兵减半 → ${fmtNum(squad)}人!`, '#fb7185', true);
           setQuip('😱 哎呀撞进了 ÷2 红门，火力惨遭腰斩！');
         }
         break;
+      case 'dmg_mul': {
+        const prevTier = weaponTierInfo().tier;
+        damage = Math.min(MAX_DAMAGE, damage * g.val);
+        const nextTierInfo = weaponTierInfo();
+        screenShake = 9;
+        spawnPopup(cx, y - 18, `💥 威力 ×${g.val} → ${fmtNum(damage)}!`, '#fde047', true);
+        if (nextTierInfo.tier > prevTier) {
+          spawnPopup(MID_X, H * 0.45, `✨ 武器进化：${nextTierInfo.label}!`, nextTierInfo.color, true);
+          setQuip(`✨ 武器飞升为「${nextTierInfo.label}」！单发威力飙到 ${fmtNum(damage)}！`);
+        } else {
+          setQuip(`💥 单发鱼干威力直接 ×${g.val} 飙升至 ${fmtNum(damage)}！`);
+        }
+        break;
+      }
       case 'rate':
         fireRate = Math.min(MAX_RATE, fireRate * (1 + g.val / 100));
         spawnPopup(cx, y - 16, `⚡ 射速 +${g.val}%!`, '#7dd3fc', true);
@@ -537,13 +623,13 @@
         const prevTier = weaponTierInfo().tier;
         damage = Math.min(MAX_DAMAGE, damage + g.val);
         const nextTierInfo = weaponTierInfo();
-        spawnPopup(cx, y - 16, `💥 威力 +${g.val}!`, '#fde047', true);
+        spawnPopup(cx, y - 16, `💥 威力 +${fmtNum(g.val)}!`, '#fde047', true);
         if (nextTierInfo.tier > prevTier) {
           screenShake = 10;
           spawnPopup(MID_X, H * 0.45, `✨ 武器进化：${nextTierInfo.label}!`, nextTierInfo.color, true);
-          setQuip(`✨ 武器突破进化为「${nextTierInfo.label}」！当前单发威力 ${Math.round(damage)}！`);
+          setQuip(`✨ 武器突破进化为「${nextTierInfo.label}」！当前单发威力 ${fmtNum(damage)}！`);
         } else {
-          setQuip(`💥 单发鱼干威力提升至 ${Math.round(damage)}，暴走基米扛不住啦！`);
+          setQuip(`💥 单发鱼干威力提升至 ${fmtNum(damage)}，暴走基米扛不住啦！`);
         }
         break;
       }
@@ -672,7 +758,7 @@
         minionTimer: 2.2,
         chill: 0,
         hitFlash: 0,
-        scoreVal: 800 * bossTier
+        scoreVal: Math.max(800 * bossTier, Math.round(Math.pow(bossHp, 0.72) * 8))
       });
       screenShake = 11;
       sfxDragon();
@@ -680,8 +766,14 @@
       return;
     }
 
-    // Smooth late-wave HP scaling so Wave 12+ endless mode stays exciting & juicy!
-    const baseHp = Math.round(5 + wave * 5 + Math.pow(wave, 1.85) * 2.1 + (wave > 10 ? Math.pow(wave - 10, 2.55) * 6 : 0));
+    // Cosmic endless HP scaling: stays juicy & shreddable when you hit big multipliers!
+    const estDps = Math.max(10, currentTotalDps());
+    const adaptiveBase = wave >= 6 ? Math.pow(estDps, 0.88) * (0.045 + Math.min(0.18, (wave - 5) * 0.012)) : 0;
+    const baseHp = Math.max(
+      Math.round(5 + wave * 5 + Math.pow(wave, 1.85) * 2.1),
+      Math.round(adaptiveBase)
+    );
+    const waveScoreScale = Math.max(1, Math.round(Math.pow(baseHp, 0.72) * 0.6));
     const count = Math.min(7, 2 + Math.floor(wave * 0.55) + (Math.random() < 0.35 ? 1 : 0));
     const formationRoll = Math.random();
 
@@ -714,7 +806,7 @@
         wobblePhase: Math.random() * 6.28,
         chill: 0,
         hitFlash: 0,
-        scoreVal: kind === 'hiss' ? 45 : kind === 'skate' ? 25 : 15
+        scoreVal: Math.max(kind === 'hiss' ? 45 : kind === 'skate' ? 25 : 15, waveScoreScale * (kind === 'hiss' ? 3 : kind === 'skate' ? 2 : 1))
       });
     }
   }
@@ -1032,7 +1124,7 @@
         if (e.isBoss) {
           screenShake = 15;
           if (hp < MAX_HP) hp += 1;
-          spawnPopup(e.x, e.y, `👑 BOSS 吃饱退散! +${e.scoreVal} & +1❤️`, '#fef08a', true);
+          spawnPopup(e.x, e.y, `👑 BOSS 吃饱退散! +${fmtNum(e.scoreVal)} & +1❤️`, '#fef08a', true);
           setQuip(`🎉 Wave ${wave} 巨型大基米被喂得心满意足撤退啦！防线回复 1 颗心喵✨`);
           wave += 1;
           waveTimer = 0;
@@ -1085,13 +1177,13 @@
   function triggerGameOver() {
     gameOver = true;
     overWave.textContent = `Wave ${wave}`;
-    overKills.textContent = `${kills} 只`;
-    overSquad.textContent = `${maxSquad} 人`;
-    overScore.textContent = String(score);
-    overBest.textContent = String(bestScore);
+    overKills.textContent = `${fmtNum(kills)} 只`;
+    overSquad.textContent = `${fmtNum(maxSquad)} 人`;
+    overScore.textContent = fmtNum(score);
+    overBest.textContent = fmtNum(bestScore);
     overSummary.textContent = score >= bestScore && score > 0
       ? '✨ 刷新最高纪录！这才是真正的抖音广告爽感喵！'
-      : `成功喂饱退散了 ${kills} 只暴走哈基米，下把抢个 ×2 门直接起飞！`;
+      : `成功喂饱退散了 ${fmtNum(kills)} 只暴走哈基米，下把抢个 ×5 门直接轰出科学计数法！`;
     gameOverOverlay.classList.remove('hidden');
   }
 
@@ -1178,10 +1270,11 @@
     ctx.scale(scale, scale);
 
     // Translucent neon glass pane
+    const isMul = g.kind === 'squad_mul' || g.kind === 'dmg_mul';
     const grad = ctx.createLinearGradient(0, -h * 0.5, 0, h * 0.5);
     if (pos) {
-      grad.addColorStop(0, g.kind === 'squad_mul' ? 'rgba(250, 204, 21, 0.55)' : 'rgba(56, 189, 248, 0.50)');
-      grad.addColorStop(1, g.kind === 'squad_mul' ? 'rgba(45, 212, 191, 0.34)' : 'rgba(37, 99, 235, 0.32)');
+      grad.addColorStop(0, isMul ? 'rgba(250, 204, 21, 0.55)' : 'rgba(56, 189, 248, 0.50)');
+      grad.addColorStop(1, isMul ? 'rgba(45, 212, 191, 0.34)' : 'rgba(37, 99, 235, 0.32)');
     } else {
       grad.addColorStop(0, 'rgba(244, 63, 94, 0.52)');
       grad.addColorStop(1, 'rgba(159, 18, 57, 0.34)');
@@ -1198,21 +1291,22 @@
 
     ctx.lineWidth = 2.4;
     ctx.strokeStyle = pos
-      ? (g.kind === 'squad_mul' ? '#fde047' : '#7dd3fc')
+      ? (isMul ? '#fde047' : '#7dd3fc')
       : '#fda4af';
     ctx.stroke();
 
-    // Flip progress bar inside ÷2 red multiplier gate!
-    if (g.kind === 'squad_mul' && g.val < 0 && g.accum > 0) {
+    // Flip/upgrade progress bar inside multiplier gates!
+    if (isMul && g.accum > 0 && g.val < 10) {
       const pct = Math.min(1, g.accum / g.flipCost);
-      ctx.fillStyle = 'rgba(94, 234, 212, 0.72)';
+      ctx.fillStyle = g.val < 0 ? 'rgba(94, 234, 212, 0.80)' : 'rgba(253, 224, 71, 0.80)';
       ctx.fillRect(-g.w * 0.5 + 4, h * 0.5 - 6, (g.w - 8) * pct, 4);
     }
 
-    // Main value text
+    // Main value text (auto-scales for scientific notation like +1.25e14)
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 22px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    const fontSize = lbl.main.length >= 8 ? 16 : (lbl.main.length >= 6 ? 19 : 22);
+    ctx.font = `900 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
     ctx.lineWidth = 3.5;
     ctx.strokeStyle = 'rgba(8, 10, 24, 0.78)';
     ctx.strokeText(lbl.main, 0, 2);
@@ -1416,9 +1510,9 @@
       }
     }
 
-    // Crisp squad counter pill right under leader
-    const tag = `×${squad}`;
-    ctx.font = '900 13px sans-serif';
+    // Crisp squad counter pill right under leader (formats K / M / B / e12!)
+    const tag = `×${fmtNum(squad)}`;
+    ctx.font = tag.length >= 7 ? '900 11.5px sans-serif' : '900 13px sans-serif';
     const tw = Math.max(36, ctx.measureText(tag).width + 14);
     roundRect(ctx, playerX - tw * 0.5, PLAYER_Y + 20, tw, 20, 10);
     ctx.fillStyle = overdriveLeft > 0 ? '#f59e0b' : '#0f766e';
