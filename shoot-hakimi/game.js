@@ -209,12 +209,27 @@
   let maxSquad = 1;
   let hp = 3;
   const MAX_HP = 5;
-  const MAX_SQUAD = 1e30;
-  const MAX_DAMAGE = 1e30;
-  const MAX_RATE = 40.0;
-  const MAX_SPREAD = 15;
-  const MAX_PIERCE = 99;
-  const MAX_FREEZE = 10;
+  const MAX_SQUAD = 1e120;
+  const MAX_DAMAGE = 1e120;
+  const MAX_RATE = 32.0;
+  const MAX_SPREAD = 9;
+  const MAX_PIERCE = 8;
+  const MAX_FREEZE = 6;
+
+  // True exponential wave HP curve (keeps pace into K / M / B / e12+ so late waves stay thrilling!)
+  function waveBaseHp(w) {
+    let base = 10;
+    for (let k = 2; k <= w; k++) {
+      let mult = 5.8;
+      if (k <= 4) mult = 2.15;
+      else if (k <= 10) mult = 2.38;
+      else if (k <= 16) mult = 2.90;
+      else if (k <= 22) mult = 3.55;
+      else if (k <= 30) mult = 4.60;
+      base *= mult;
+    }
+    return base;
+  }
 
   function fmtNum(n) {
     if (!Number.isFinite(n)) return '∞';
@@ -230,6 +245,8 @@
   bestEl.textContent = fmtNum(bestScore);
 
   function weaponTierInfo() {
+    if (damage >= 1e36) return { tier: 9, label: '🌠 Lv.9 创世奇点基米炮', color: '#fde047' };
+    if (damage >= 1e22) return { tier: 8, label: '🪐 Lv.8 超星系团湮灭炮', color: '#f9a8d4' };
     if (damage >= 1e12) return { tier: 7, label: '👑 Lv.7 宇宙大基米神罚', color: '#fef08a' };
     if (damage >= 1e7)  return { tier: 6, label: '⚛️ Lv.6 量子反重力炮', color: '#38bdf8' };
     if (damage >= 1e4)  return { tier: 5, label: '🌌 Lv.5 银河超新星炮', color: '#e879f9' };
@@ -393,15 +410,15 @@
     const w = (MID_X - ROAD_L) - 10;
     const roll = Math.random();
 
-    // Scale gate toughness gently with current DPS so shooting gates always feels responsive & fair!
-    const estDps = Math.max(10, currentTotalDps() * 0.65);
-    const stepCost = Math.max(3, estDps * 0.08);
-    const squadStep = Math.max(1, Math.floor(1 + squad * 0.04));
-    const dmgStep = Math.max(1, Math.floor(1 + damage * 0.05));
+    // Scale gate flip toughness against single-lane DPS so upgrading to x4/x5 takes real commitment!
+    const estDps = Math.max(10, currentTotalDps() * 0.72);
+    const stepCost = Math.max(4, estDps * 0.13);
+    const squadStep = Math.max(1, Math.floor(1 + squad * 0.032));
+    const dmgStep = Math.max(1, Math.floor(1 + damage * 0.038));
 
-    if (isTrapFriendly && roll < 0.40) {
-      // Classic RED negative squad gate that FLIPS BLUE when shot!
-      const startVal = -Math.max(4, Math.floor(squadStep * (6 + Math.random() * 6)));
+    if (isTrapFriendly && roll < 0.44) {
+      // Classic RED negative squad gate that FLIPS BLUE when focused down!
+      const startVal = -Math.max(5, Math.floor(squadStep * (7 + Math.random() * 6)));
       return {
         side, x, w, kind: 'squad_add', val: startVal,
         stepInc: squadStep,
@@ -409,26 +426,27 @@
       };
     }
 
-    if (roll < 0.25 && squad < MAX_SQUAD) {
-      // Uncapped MULTIPLIER gate (can flip ÷2 -> ×2 -> ×3 -> ×5 -> ×10!)
-      const startDiv = wave >= 2 && Math.random() < 0.46;
+    if (roll < 0.23 && squad < MAX_SQUAD) {
+      // Squad MULTIPLIER gate (÷2 -> ×2 -> ×3 -> ×4 -> ×5 with steep upgrade cost!)
+      const startDiv = wave >= 2 && (isTrapFriendly || Math.random() < 0.56);
       return {
         side, x, w, kind: 'squad_mul', val: startDiv ? -2 : 2,
-        flipCost: Math.max(14, estDps * 0.52),
+        flipCost: Math.max(16, estDps * (startDiv ? 0.88 : 1.35)),
         accum: 0, flash: 0, pop: 0
       };
     }
-    if (roll < 0.42 && damage >= 15 && damage < MAX_DAMAGE) {
-      // Exponential DAMAGE MULTIPLIER gate (×2 -> ×3 -> ×5威力!)
+    if (roll < 0.40 && damage >= 12 && damage < MAX_DAMAGE) {
+      // Damage MULTIPLIER gate (Wave 4+ can spawn as dangerous ÷2 red gate!)
+      const startDiv = wave >= 4 && (isTrapFriendly || Math.random() < 0.46);
       return {
-        side, x, w, kind: 'dmg_mul', val: 2,
-        flipCost: Math.max(18, estDps * 0.65),
+        side, x, w, kind: 'dmg_mul', val: startDiv ? -2 : 2,
+        flipCost: Math.max(20, estDps * (startDiv ? 0.95 : 1.5)),
         accum: 0, flash: 0, pop: 0
       };
     }
     if (roll < 0.58 && squad < MAX_SQUAD) {
-      // Positive squad +N gate (scales with current squad into K/M/e12!)
-      const startVal = Math.max(2, Math.floor(squadStep * (2 + Math.random() * 4)));
+      // Positive squad +N gate
+      const startVal = Math.max(2, Math.floor(squadStep * (2 + Math.random() * 3.5)));
       return {
         side, x, w, kind: 'squad_add', val: startVal,
         stepInc: squadStep,
@@ -436,51 +454,55 @@
       };
     }
     if (roll < 0.72 && fireRate < MAX_RATE) {
-      // Fire rate boost (+15% .. +80%)
+      // Fire rate boost (+10% .. +55%)
       return {
-        side, x, w, kind: 'rate', val: 12 + Math.floor(Math.random() * 10),
-        stepCost: stepCost * 1.15, accum: 0, flash: 0, pop: 0
+        side, x, w, kind: 'rate', val: 10 + Math.floor(Math.random() * 9),
+        stepCost: stepCost * 1.35, accum: 0, flash: 0, pop: 0
       };
     }
-    if (roll < 0.86 && damage < MAX_DAMAGE) {
-      // Bullet Damage +N (scales cleanly into cosmic territory!)
-      const startDmg = Math.max(1, Math.floor(1 + wave * 0.9 + dmgStep * 3));
+    if (roll < 0.85 && damage < MAX_DAMAGE) {
+      // Bullet Damage +N
+      const startDmg = Math.max(1, Math.floor(1 + wave * 0.85 + dmgStep * 2.4));
       return {
         side, x, w, kind: 'dmg', val: startDmg,
         stepInc: dmgStep,
-        stepCost: stepCost * 1.3, accum: 0, flash: 0, pop: 0
+        stepCost: stepCost * 1.45, accum: 0, flash: 0, pop: 0
       };
     }
-    if (spread < MAX_SPREAD && roll < 0.92) {
+    if (spread < MAX_SPREAD && roll < 0.91) {
       return {
         side, x, w, kind: 'spread', val: 1,
-        stepCost: stepCost * 4, accum: 0, flash: 0, pop: 0
+        stepCost: stepCost * 5, accum: 0, flash: 0, pop: 0
       };
     }
-    if (pierce < MAX_PIERCE && Math.random() < 0.55) {
+    if (pierce < MAX_PIERCE && Math.random() < 0.5) {
       return {
         side, x, w, kind: 'pierce', val: 1,
-        stepCost: stepCost * 4, accum: 0, flash: 0, pop: 0
+        stepCost: stepCost * 5, accum: 0, flash: 0, pop: 0
       };
     }
     if (freezeLevel < MAX_FREEZE) {
       return {
         side, x, w, kind: 'freeze', val: 1,
-        stepCost: stepCost * 4, accum: 0, flash: 0, pop: 0
+        stepCost: stepCost * 5, accum: 0, flash: 0, pop: 0
       };
     }
-    // Endless cosmic multiplier fallback
+    // High-wave multiplier fallback (often starts red to force greedy focus fire!)
+    const startDiv = Math.random() < 0.55;
     return {
-      side, x, w, kind: Math.random() < 0.5 ? 'squad_mul' : 'dmg_mul', val: 2,
-      flipCost: Math.max(20, estDps * 0.6),
+      side, x, w, kind: Math.random() < 0.5 ? 'squad_mul' : 'dmg_mul', val: startDiv ? -2 : 2,
+      flipCost: Math.max(24, estDps * (startDiv ? 0.95 : 1.55)),
       accum: 0, flash: 0, pop: 0
     };
   }
 
   function spawnGatePair() {
-    const trapLeft = Math.random() < 0.5;
+    // Wave 7+ occasionally throws a double-red crisis gate pair!
+    const doubleTrap = wave >= 7 && Math.random() < 0.28;
+    const trapLeft = doubleTrap ? true : (Math.random() < 0.5);
+    const trapRight = doubleTrap ? true : !trapLeft;
     let left = makeGateOption('left', trapLeft);
-    let right = makeGateOption('right', !trapLeft);
+    let right = makeGateOption('right', trapRight);
     // Avoid identical boring pairs
     if (left.kind === right.kind && left.kind !== 'squad_add') {
       right = makeGateOption('right', true);
@@ -489,7 +511,7 @@
       id: nextEntityId++,
       y: -64,
       h: 54,
-      speed: 102 + Math.min(30, wave * 3),
+      speed: 108 + Math.min(46, wave * 2.4),
       left,
       right,
       claimed: false
@@ -497,16 +519,15 @@
   }
 
   function gateIsPositive(g) {
-    if (g.kind === 'squad_add') return g.val > 0;
-    if (g.kind === 'squad_mul') return g.val > 0;
+    if (g.kind === 'squad_add' || g.kind === 'squad_mul' || g.kind === 'dmg_mul') return g.val > 0;
     return true;
   }
 
   function gateLabel(g) {
     switch (g.kind) {
-      case 'squad_add': return { main: (g.val >= 0 ? `+${fmtNum(g.val)}` : fmtNum(g.val)), sub: '炮兵数量' };
-      case 'squad_mul': return { main: g.val > 0 ? `×${g.val}` : `÷2`, sub: g.val > 0 ? '🚀 炮兵倍增!' : '集火洗白→×2' };
-      case 'dmg_mul':   return { main: `×${g.val}`, sub: '💥 威力倍增!' };
+      case 'squad_add': return { main: (g.val >= 0 ? `+${fmtNum(g.val)}` : fmtNum(g.val)), sub: g.val > 0 ? '炮兵数量' : '红门→集火洗白' };
+      case 'squad_mul': return { main: g.val > 0 ? `×${g.val}` : `÷2`, sub: g.val > 0 ? '🚀 炮兵倍增!' : '炮兵减半→洗白' };
+      case 'dmg_mul':   return { main: g.val > 0 ? `×${g.val}` : `÷2`, sub: g.val > 0 ? '💥 威力倍增!' : '威力减半→洗白' };
       case 'rate':      return { main: `+${g.val}%`, sub: '⚡ 射速提升' };
       case 'dmg':       return { main: `+${fmtNum(g.val)}`, sub: '💥 鱼干威力' };
       case 'spread':    return { main: `散弹 +1`, sub: '🔱 多道扇射' };
@@ -524,7 +545,7 @@
     if (g.kind === 'squad_add') {
       const inc = g.stepInc || 1;
       let loops = 0;
-      while (g.accum >= g.stepCost && loops < 24) {
+      while (g.accum >= g.stepCost && loops < 16) {
         g.accum -= g.stepCost;
         loops++;
         const wasNeg = g.val <= 0;
@@ -536,13 +557,15 @@
         }
       }
     } else if (g.kind === 'squad_mul' || g.kind === 'dmg_mul') {
-      const nextStep = { '-2': 2, 2: 3, 3: 5, 5: 10 };
+      const nextStep = g.kind === 'squad_mul'
+        ? { '-2': 2, 2: 3, 3: 4, 4: 5 }
+        : { '-2': 2, 2: 3, 3: 4 };
       const nextV = nextStep[g.val];
       if (nextV && g.accum >= g.flipCost) {
         const wasNeg = g.val < 0;
         g.val = nextV;
         g.accum = 0;
-        g.flipCost *= 1.65;
+        g.flipCost *= 2.15;
         sfxGateClaim(true);
         spawnParticles(g.x + g.w * 0.5, hitY, '#fde047', 22, 230);
         spawnPopup(
@@ -553,16 +576,16 @@
           true
         );
       }
-    } else if (g.kind === 'rate' && g.val < 80) {
-      while (g.accum >= g.stepCost && g.val < 80) {
+    } else if (g.kind === 'rate' && g.val < 55) {
+      while (g.accum >= g.stepCost && g.val < 55) {
         g.accum -= g.stepCost;
-        g.val += 3;
+        g.val += 2;
         sfxGateTick(true);
       }
     } else if (g.kind === 'dmg') {
       const inc = g.stepInc || 1;
       let loops = 0;
-      while (g.accum >= g.stepCost && loops < 24) {
+      while (g.accum >= g.stepCost && loops < 16) {
         g.accum -= g.stepCost;
         loops++;
         g.val += inc;
@@ -601,16 +624,23 @@
         }
         break;
       case 'dmg_mul': {
-        const prevTier = weaponTierInfo().tier;
-        damage = Math.min(MAX_DAMAGE, damage * g.val);
-        const nextTierInfo = weaponTierInfo();
-        screenShake = 9;
-        spawnPopup(cx, y - 18, `💥 威力 ×${g.val} → ${fmtNum(damage)}!`, '#fde047', true);
-        if (nextTierInfo.tier > prevTier) {
-          spawnPopup(MID_X, H * 0.45, `✨ 武器进化：${nextTierInfo.label}!`, nextTierInfo.color, true);
-          setQuip(`✨ 武器飞升为「${nextTierInfo.label}」！单发威力飙到 ${fmtNum(damage)}！`);
+        if (g.val > 0) {
+          const prevTier = weaponTierInfo().tier;
+          damage = Math.min(MAX_DAMAGE, damage * g.val);
+          const nextTierInfo = weaponTierInfo();
+          screenShake = 9;
+          spawnPopup(cx, y - 18, `💥 威力 ×${g.val} → ${fmtNum(damage)}!`, '#fde047', true);
+          if (nextTierInfo.tier > prevTier) {
+            spawnPopup(MID_X, H * 0.45, `✨ 武器进化：${nextTierInfo.label}!`, nextTierInfo.color, true);
+            setQuip(`✨ 武器飞升为「${nextTierInfo.label}」！单发威力飙到 ${fmtNum(damage)}！`);
+          } else {
+            setQuip(`💥 单发鱼干威力直接 ×${g.val} 飙升至 ${fmtNum(damage)}！`);
+          }
         } else {
-          setQuip(`💥 单发鱼干威力直接 ×${g.val} 飙升至 ${fmtNum(damage)}！`);
+          damage = Math.max(1, damage * 0.5);
+          screenShake = 8;
+          spawnPopup(cx, y - 18, `😱 威力腰斩 → ${fmtNum(damage)}!`, '#fb7185', true);
+          setQuip('😱 撞进了 ÷2 威力红门，小鱼干被啃掉一半！快抢下一个蓝门翻盘！');
         }
         break;
       }
@@ -660,8 +690,8 @@
     const x = laneLeft
       ? ROAD_L + 44 + Math.random() * (MID_X - ROAD_L - 88)
       : MID_X + 44 + Math.random() * (ROAD_R - MID_X - 88);
-    const estDps = Math.max(12, currentTotalDps() * 0.65);
-    const bHp = Math.max(14, Math.round(estDps * 1.12));
+    const estDps = Math.max(12, currentTotalDps() * 0.72);
+    const bHp = Math.max(18, Math.round(estDps * 1.45));
 
     const r = Math.random();
     let reward = 'dragon';
@@ -726,7 +756,7 @@
       sfxGateClaim(true);
       if (hp < MAX_HP) hp += 1;
       for (const e of enemies) {
-        e.y = Math.max(24, e.y - (e.isBoss ? 65 : 130));
+        e.y = Math.max(24, e.y - (e.isBoss ? 45 : 110));
       }
       spawnPopup(b.x, b.y - 16, '🧋 千问奶茶补给 +1❤️ & 全屏击退!', '#f472b6', true);
       setQuip('🧋 千问大小姐送来烤珍珠奶茶补给！防线 +1 鱼干并击退全体基米！');
@@ -735,61 +765,70 @@
   }
 
   // =========================================================================
-  // Enemy Spawner (Charging Hakimi Army + Giant Boss every 4 Waves!)
+  // Enemy Spawner (Exponential Cosmic Wave Curve + Enraged Raiders + Giant Boss!)
   // =========================================================================
   function spawnEnemyPack() {
+    const estDps = Math.max(12, currentTotalDps());
+    const curveBase = waveBaseHp(wave);
+
     // Check Boss Wave (every 4 waves: Wave 4, 8, 12...)
     if (wave % 4 === 0 && bossSpawnedForWave !== wave) {
       bossSpawnedForWave = wave;
       const bossTier = Math.floor(wave / 4);
-      const estDps = Math.max(20, currentTotalDps() * 0.65);
-      const bossHp = Math.max(180 * bossTier, Math.round(estDps * (5.5 + bossTier * 1.1)));
+      // Boss scales with BOTH true wave exponential curve AND linear DPS floor so it's always a real showdown!
+      const bossHp = Math.max(
+        Math.round(curveBase * (18 + bossTier * 4)),
+        Math.round(estDps * (6.5 + Math.min(5.5, bossTier * 0.85)))
+      );
       enemies.push({
         id: nextEntityId++,
         kind: 'boss',
         isBoss: true,
+        enraged: false,
         x: MID_X,
         y: -76,
         r: 58,
         hp: bossHp,
         maxHp: bossHp,
-        speed: 28 + Math.min(12, bossTier * 3),
+        speed: 32 + Math.min(26, bossTier * 4.5),
         wobblePhase: 0,
-        minionTimer: 2.2,
+        minionTimer: 2.1,
         chill: 0,
         hitFlash: 0,
-        scoreVal: Math.max(800 * bossTier, Math.round(Math.pow(bossHp, 0.72) * 8))
+        scoreVal: Math.max(800 * bossTier, Math.round(Math.pow(bossHp, 0.58) * 10))
       });
       screenShake = 11;
       sfxDragon();
-      setQuip(`👑 警报！Wave ${wave} 巨型抢鱼干大基米 BOSS 驾到！快把她喂饱退散喵！！`);
+      setQuip(`👑 警报！Wave ${wave} 巨型抢鱼干大基米 BOSS (${fmtNum(bossHp)} 血) 压境！全力集火喵！！`);
       return;
     }
 
-    // Cosmic endless HP scaling: stays juicy & shreddable when you hit big multipliers!
-    const estDps = Math.max(10, currentTotalDps());
-    const adaptiveBase = wave >= 6 ? Math.pow(estDps, 0.88) * (0.045 + Math.min(0.18, (wave - 5) * 0.012)) : 0;
-    const baseHp = Math.max(
-      Math.round(5 + wave * 5 + Math.pow(wave, 1.85) * 2.1),
-      Math.round(adaptiveBase)
-    );
-    const waveScoreScale = Math.max(1, Math.round(Math.pow(baseHp, 0.72) * 0.6));
-    const count = Math.min(7, 2 + Math.floor(wave * 0.55) + (Math.random() < 0.35 ? 1 : 0));
+    // Linear (1.0 exponent!) late-game safety floor prevents lucky multipliers from trivializing late waves
+    const linearFloor = wave >= 6
+      ? estDps * (0.045 + Math.min(0.34, (wave - 5) * 0.015))
+      : 0;
+    const baseHp = Math.max(Math.round(curveBase), Math.round(linearFloor));
+    const waveScoreScale = Math.max(1, Math.round(Math.pow(baseHp, 0.58) * 1.4));
+    const count = Math.min(11, 2 + Math.floor(wave * 0.52) + (Math.random() < 0.4 ? 1 : 0));
     const formationRoll = Math.random();
 
     for (let i = 0; i < count; i++) {
       let kind = 'hungry';
       const r = Math.random();
-      if (wave >= 3 && r < 0.22) kind = 'hiss';
-      else if (wave >= 2 && r < 0.50) kind = 'skate';
+      if (wave >= 3 && r < 0.25) kind = 'hiss';
+      else if (wave >= 2 && r < 0.55) kind = 'skate';
 
-      const x = formationRoll < 0.5
-        ? ROAD_L + 36 + ((ROAD_R - ROAD_L - 72) * (i + 0.5)) / count + (Math.random() - 0.5) * 20
-        : (Math.random() < 0.5 ? ROAD_L + 42 + Math.random() * 145 : MID_X + 26 + Math.random() * 145);
-      const y = -32 - i * (26 + Math.random() * 18);
+      // Wave 9+: Elite Enraged Raiders rush fast with glowing crimson aura!
+      const enraged = wave >= 9 && Math.random() < Math.min(0.32, 0.12 + (wave - 9) * 0.015);
 
-      const multHp = kind === 'hiss' ? 2.4 : kind === 'skate' ? 0.85 : 1.0;
-      const spd = kind === 'skate' ? 98 + wave * 3.5 : kind === 'hiss' ? 50 + wave * 2 : 66 + wave * 2.5;
+      const x = formationRoll < 0.48
+        ? ROAD_L + 36 + ((ROAD_R - ROAD_L - 72) * (i + 0.5)) / count + (Math.random() - 0.5) * 22
+        : (Math.random() < 0.5 ? ROAD_L + 40 + Math.random() * 145 : MID_X + 26 + Math.random() * 145);
+      const y = -32 - i * (22 + Math.random() * 16);
+
+      const multHp = (kind === 'hiss' ? 2.8 : kind === 'skate' ? 0.92 : 1.0) * (enraged ? 1.7 : 1.0);
+      const spdBase = kind === 'skate' ? 102 + wave * 4.8 : kind === 'hiss' ? 54 + wave * 2.8 : 70 + wave * 3.4;
+      const spd = Math.min(enraged ? 245 : 220, spdBase * (enraged ? 1.28 : 1.0));
       const rad = kind === 'hiss' ? 30 : kind === 'skate' ? 23 : 22;
       const eHp = Math.max(4, Math.round(baseHp * multHp));
 
@@ -797,16 +836,17 @@
         id: nextEntityId++,
         kind,
         isBoss: false,
+        enraged,
         x: Math.max(ROAD_L + rad, Math.min(ROAD_R - rad, x)),
         y,
         r: rad,
         hp: eHp,
         maxHp: eHp,
-        speed: Math.min(155, spd),
+        speed: spd,
         wobblePhase: Math.random() * 6.28,
         chill: 0,
         hitFlash: 0,
-        scoreVal: Math.max(kind === 'hiss' ? 45 : kind === 'skate' ? 25 : 15, waveScoreScale * (kind === 'hiss' ? 3 : kind === 'skate' ? 2 : 1))
+        scoreVal: Math.max(kind === 'hiss' ? 45 : kind === 'skate' ? 25 : 15, Math.round(waveScoreScale * (kind === 'hiss' ? 3 : kind === 'skate' ? 2 : 1) * (enraged ? 2 : 1)))
       });
     }
   }
@@ -908,7 +948,7 @@
     nextEnemyIn -= dt;
     if (nextEnemyIn <= 0) {
       spawnEnemyPack();
-      nextEnemyIn = hasBoss ? 3.4 : Math.max(1.45, 2.85 - wave * 0.12);
+      nextEnemyIn = hasBoss ? 2.6 : Math.max(0.92, 2.75 - wave * 0.11);
     }
 
     // Update Dragon Airstrikes
@@ -917,9 +957,10 @@
       if (!st.dealt && st.progress >= 0.42) {
         st.dealt = true;
         screenShake = 14;
-        const strikeDmg = Math.max(85, currentTotalDps() * 1.85);
+        const strikeDmg = Math.max(waveBaseHp(wave) * 10, currentTotalDps() * 2.5);
         for (const e of enemies) {
-          e.hp -= strikeDmg;
+          const applied = e.isBoss ? Math.min(strikeDmg, e.maxHp * 0.38) : strikeDmg;
+          e.hp -= applied;
           e.hitFlash = 1;
           spawnParticles(e.x, e.y, '#5eead4', 8, 160);
         }
@@ -1080,34 +1121,37 @@
     for (const e of enemies) {
       e.hitFlash = Math.max(0, e.hitFlash - dt * 8);
       if (e.chill > 0) e.chill = Math.max(0, e.chill - dt);
-      const slow = e.chill > 0 ? Math.max(0.32, 1 - freezeLevel * 0.14) : 1;
+      const minSlow = e.isBoss ? 0.76 : ((e.enraged || e.kind === 'hiss') ? 0.62 : 0.48);
+      const slow = e.chill > 0 ? Math.max(minSlow, 1 - freezeLevel * 0.10) : 1;
       e.y += e.speed * slow * dt;
       e.wobblePhase += dt * (e.kind === 'skate' ? 6.5 : 4.2);
 
       if (e.kind === 'skate') {
-        e.x += Math.sin(e.wobblePhase) * 82 * slow * dt;
+        e.x += Math.sin(e.wobblePhase) * 90 * slow * dt;
         e.x = Math.max(ROAD_L + e.r, Math.min(ROAD_R - e.r, e.x));
       } else if (e.isBoss) {
         e.x = MID_X + Math.sin(e.wobblePhase * 0.55) * 95;
         e.minionTimer -= dt;
         if (e.minionTimer <= 0 && e.y > 40) {
-          e.minionTimer = 2.6;
-          const mHp = Math.max(8, Math.round(e.maxHp * 0.06));
+          e.minionTimer = 2.3;
+          const mHp = Math.max(Math.round(waveBaseHp(wave) * 0.9), Math.round(e.maxHp * 0.055));
+          const mScore = Math.max(20, Math.round(Math.pow(mHp, 0.58) * 1.2));
           for (const side of [-1, 1]) {
             enemies.push({
               id: nextEntityId++,
               kind: 'hungry',
               isBoss: false,
+              enraged: wave >= 12,
               x: Math.max(ROAD_L + 22, Math.min(ROAD_R - 22, e.x + side * 66)),
               y: e.y + 32,
               r: 21,
               hp: mHp,
               maxHp: mHp,
-              speed: 78 + wave * 2,
+              speed: Math.min(210, 86 + wave * 3.5),
               wobblePhase: Math.random() * 6,
               chill: 0,
               hitFlash: 0,
-              scoreVal: 20
+              scoreVal: mScore
             });
           }
         }
@@ -1149,7 +1193,8 @@
           return;
         }
         if (e.isBoss) {
-          e.y -= 130;
+          e.y -= 95;
+          e.speed = Math.min(95, e.speed * 1.15);
           alive.push(e);
         }
         continue;
@@ -1296,7 +1341,8 @@
     ctx.stroke();
 
     // Flip/upgrade progress bar inside multiplier gates!
-    if (isMul && g.accum > 0 && g.val < 10) {
+    const canUpgradeMul = (g.kind === 'squad_mul' && g.val < 5) || (g.kind === 'dmg_mul' && g.val < 4);
+    if (isMul && g.accum > 0 && canUpgradeMul) {
       const pct = Math.min(1, g.accum / g.flipCost);
       ctx.fillStyle = g.val < 0 ? 'rgba(94, 234, 212, 0.80)' : 'rgba(253, 224, 71, 0.80)';
       ctx.fillRect(-g.w * 0.5 + 4, h * 0.5 - 6, (g.w - 8) * pct, 4);
@@ -1394,6 +1440,15 @@
         ctx.fill();
       }
 
+      // Enraged crimson warning aura (Wave 9+ fast elite raiders)
+      if (e.enraged && !e.isBoss) {
+        ctx.strokeStyle = '#fb7185';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, e.r + 3 + Math.sin(elapsed * 12 + e.wobblePhase) * 2.2, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
       // Boss golden warning aura
       if (e.isBoss) {
         ctx.strokeStyle = '#fde047';
@@ -1423,16 +1478,17 @@
 
       ctx.rotate(-bounce);
 
-      // Chunky HP badge right above Hakimi
+      // Chunky HP badge right above Hakimi (auto-scales for scientific notation like 1.45e17)
       const hpStr = fmtNum(e.hp);
-      ctx.font = e.isBoss ? '900 15px sans-serif' : '800 12px sans-serif';
-      const tw = Math.max(26, ctx.measureText(hpStr).width + 12);
+      const mobFont = hpStr.length >= 7 ? 10.5 : 12;
+      ctx.font = e.isBoss ? '900 14.5px sans-serif' : `800 ${mobFont}px sans-serif`;
+      const tw = Math.max(28, ctx.measureText(hpStr).width + 12);
       const bh = e.isBoss ? 20 : 16;
       const by = -e.r - bh - 2;
       roundRect(ctx, -tw * 0.5, by, tw, bh, 8);
-      ctx.fillStyle = e.isBoss ? 'rgba(190, 24, 93, 0.92)' : 'rgba(15, 14, 36, 0.88)';
+      ctx.fillStyle = e.isBoss ? 'rgba(190, 24, 93, 0.92)' : (e.enraged ? 'rgba(159, 18, 57, 0.92)' : 'rgba(15, 14, 36, 0.88)');
       ctx.fill();
-      ctx.strokeStyle = e.isBoss ? '#fde047' : 'rgba(244, 114, 182, 0.65)';
+      ctx.strokeStyle = e.isBoss ? '#fde047' : (e.enraged ? '#fb7185' : 'rgba(244, 114, 182, 0.65)');
       ctx.lineWidth = 1.2;
       ctx.stroke();
 
