@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>黄金基米矿工 · Gold Hakimi Miner</title>
+  <link id="favicon" rel="icon" type="image/png" href="../assets/favicon.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="arcadeApp" class="arcade-shell">
+    <nav class="game-nav" aria-label="摸鱼游乐场切换">
+      <a href="../index.html" class="nav-pill">🐱 合成大基米</a>
+      <a href="../shoot-hakimi/index.html" class="nav-pill">🔫 向基米开炮</a>
+      <a href="./index.html" class="nav-pill active">⛏️ 黄金基米矿工 <span class="nav-hot">NEW</span></a>
+    </nav>
+
+    <header class="topbar">
+      <div class="brand">
+        <img src="../assets/t10_hakimi_cheer.png" alt="黄金基米矿工" class="brand-icon" />
+        <div>
+          <h1>黄金基米矿工 <span class="badge">经典复刻</span></h1>
+          <p class="subtitle">放猫爪钩钓黄金大鱼干 · 炸石块 · 逛千问小卖部</p>
+        </div>
+      </div>
+      <div class="toolbar">
+        <button id="btnSound" class="tool-btn" type="button" title="默认静音，点击开关音效">🔇 静音</button>
+        <button id="btnDynamite" class="tool-btn danger" type="button" title="拉到石头时按 ↑ / W 扔雷管炸掉">🧨 雷管 (<span id="dynCountTop">1</span>)</button>
+        <button id="btnPause" class="tool-btn" type="button" title="暂停 / 继续 (P)">⏸ 暂停</button>
+        <button id="btnRestart" class="tool-btn" type="button" title="从第 1 关重开">↻ 重开</button>
+        <button id="btnBoss" class="tool-btn boss" type="button" title="老板键：按 Esc 或 ~ 秒切假监控面板">📊 老板键 (Esc)</button>
+      </div>
+    </header>
+
+    <main class="stage-grid">
+      <section class="mine-panel">
+        <div class="hud-row">
+          <div class="stat-card">
+            <span class="stat-label">当前关卡</span>
+            <strong id="levelVal" class="stat-val mint">第 1 关</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">当前小金库</span>
+            <strong id="moneyVal" class="stat-val gold">$0</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">本关目标</span>
+            <strong id="goalVal" class="stat-val cyan">$650</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">剩余时间</span>
+            <strong id="timeVal" class="stat-val">60s</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">历史最高</span>
+            <strong id="bestVal" class="stat-val violet">$0</strong>
+          </div>
+        </div>
+
+        <div id="quipBar" class="quip-bar">⛏️ 看准黄金大鱼干和星晶钻，点击矿洞或按 ↓ / 空格 放钩！拉到大石头按 ↑ 扔雷管！</div>
+
+        <div class="canvas-wrap">
+          <canvas id="gameCanvas" width="680" height="490"></canvas>
+
+          <!-- Start Overlay -->
+          <div id="startOverlay" class="overlay">
+            <div class="overlay-card">
+              <div class="overlay-emoji">⛏️🐟💎</div>
+              <h2>黄金基米矿工！</h2>
+              <p class="over-summary">4399 灵魂手感 100% 还原！操作星辉猫爪钩，把地底的<strong>黄金大鱼干、薄荷星晶钻、滑板叼钻小基米</strong>通通拽上来！</p>
+              <ul class="mini-rules">
+                <li><strong>放钩捞宝</strong>：点击矿洞 / 按 <code>↓</code> / <code>S</code> / <code>Space</code> 发射猫爪钩</li>
+                <li><strong>雷管炸石</strong>：钩到巨型猫砂石头太慢？立刻按 <code>↑</code> / <code>W</code> 扔爆竹原地炸碎秒收钩！</li>
+                <li><strong>过关逛小卖部</strong>：达标后找千问大小姐买 <strong>🧋大力奶茶、✨抛光膏、🍀四叶草、📖石头鉴赏书</strong>！</li>
+              </ul>
+              <button id="btnStart" class="primary-btn" type="button">⛏️ 下矿开挖（默认静音）</button>
+            </div>
+          </div>
+
+          <!-- Between-Level Shop Overlay (Qwen's Miner Shop!) -->
+          <div id="shopOverlay" class="overlay hidden">
+            <div class="overlay-card shop-card">
+              <div class="shop-header">
+                <img src="../assets/t6_qwen_happy.png" alt="千问店长" class="shop-keeper" />
+                <div>
+                  <h2 id="shopTitle">🎉 第 1 关达标！欢迎光临千问矿工小卖部</h2>
+                  <p id="shopSub" class="shop-sub">当前小金库 <strong id="shopMoney">$0</strong> · 下一关目标 <strong id="shopNextGoal">$0</strong>（道具仅下一关生效，雷管可长期囤货）</p>
+                </div>
+              </div>
+              <div id="shopGrid" class="shop-grid"></div>
+              <div class="shop-footer">
+                <span id="shopHint" class="shop-hint">💡 挑好装备就出发吧，也可以直接攒钱进下一关！</span>
+                <button id="btnNextLevel" class="primary-btn" type="button">⛏️ 进入下一关 →</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Game Over Overlay -->
+          <div id="gameOverOverlay" class="overlay hidden">
+            <div class="overlay-card">
+              <img src="../assets/t5_hakimi_empty.png" alt="空碗基米" class="over-avatar" />
+              <h2>本关未能达标喵！</h2>
+              <p id="overSummary" class="over-summary">差一点就凑够目标鱼干款啦～</p>
+              <div class="over-stats">
+                <div><span>到达关卡</span><strong id="overLevel">第 1 关</strong></div>
+                <div><span>本局总额</span><strong id="overMoney">$0</strong></div>
+                <div><span>捞获宝物</span><strong id="overHaul">0 件</strong></div>
+                <div><span>历史最高</span><strong id="overBest">$0</strong></div>
+              </div>
+              <button id="btnPlayAgain" class="primary-btn" type="button">⛏️ 重新下矿</button>
+            </div>
+          </div>
+        </div>
+
+        <p class="controls-hint">
+          操作：点击矿洞 / <code>↓</code> / <code>S</code> / <code>Space</code> 放钩 · <code>↑</code> / <code>W</code> 扔雷管炸掉当前钩物 · <code>P</code> 暂停 · <code>Esc</code> 老板键
+        </p>
+      </section>
+
+      <aside class="side-panel">
+        <div class="card">
+          <div class="card-title">🎒 当前矿工装备</div>
+          <div id="buffList" class="buff-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">💎 地底宝物图鉴</div>
+          <ul class="loot-list">
+            <li><span class="dot gold"></span><strong>黄金鱼干</strong><span>小 $60 · 中 $150 · 巨无霸 $500</span></li>
+            <li><span class="dot cyan"></span><strong>薄荷星晶钻</strong><span>超轻 $650（抛光膏 $975）</span></li>
+            <li><span class="dot violet"></span><strong>滑板叼钻基米</strong><span>会溜达！空手 $25 / 抱钻 $750</span></li>
+            <li><span class="dot mint"></span><strong>深渊星龙秘宝</strong><span>第 3 关起刷新 · 稀有 $1200</span></li>
+            <li><span class="dot rose"></span><strong>盲盒幸运袋</strong><span>随机爆金币 / 免费大力 / 雷管</span></li>
+            <li><span class="dot gray"></span><strong>猫砂石头 &amp; TNT</strong><span>石头超重（鉴赏书 ×3），TNT 一碰全炸！</span></li>
+          </ul>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Boss Key Disguise: Identical Fake DevOps / CI Pipeline Monitor -->
+  <div id="bossScreen" class="boss-screen hidden" aria-hidden="true">
+    <header class="boss-header">
+      <div class="boss-title">
+        <span class="status-dot"></span>
+        <span>CI Pipeline Monitor</span>
+        <span class="boss-env">prod-us-east-1</span>
+        <span class="boss-branch">main @ 7ed655d</span>
+      </div>
+      <div class="boss-meta">
+        <span>Build #4821 · Passing</span>
+        <span>Uptime 99.98%</span>
+        <button id="btnBossExit" class="boss-exit-btn" type="button" title="返回游戏 (Esc)">Refresh</button>
+      </div>
+    </header>
+
+    <div class="boss-body">
+      <div class="boss-metrics">
+        <div class="boss-metric">
+          <span>API p95 Latency</span>
+          <strong id="bossLatency">41.8 ms</strong>
+          <small>nominal (&lt; 80 ms)</small>
+        </div>
+        <div class="boss-metric">
+          <span>Worker Pool</span>
+          <strong>16 / 16 active</strong>
+          <small>queue depth: 2</small>
+        </div>
+        <div class="boss-metric">
+          <span>Test Suite</span>
+          <strong>428 / 428 passed</strong>
+          <small>0 failed · 3 skipped</small>
+        </div>
+        <div class="boss-metric">
+          <span>Memory RSS</span>
+          <strong id="bossMem">1.42 GB</strong>
+          <small>limit: 4.00 GB</small>
+        </div>
+      </div>
+
+      <div class="boss-grid">
+        <div class="boss-panel">
+          <div class="boss-panel-head">Pipeline Stages</div>
+          <table class="boss-table">
+            <thead>
+              <tr><th>Stage</th><th>Status</th><th>Duration</th><th>Runner</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>checkout &amp; cache-restore</td><td class="ok">PASSED</td><td>4.2s</td><td>linux-x64-04</td></tr>
+              <tr><td>lint &amp; typecheck</td><td class="ok">PASSED</td><td>11.8s</td><td>linux-x64-04</td></tr>
+              <tr><td>unit-tests (shard 1/4..4/4)</td><td class="ok">PASSED</td><td>38.4s</td><td>linux-x64-07</td></tr>
+              <tr><td>integration-smoke</td><td class="ok">PASSED</td><td>24.1s</td><td>linux-x64-02</td></tr>
+              <tr><td>artifact-bundle-verify</td><td class="run">RUNNING</td><td id="bossDur">12.4s</td><td>linux-x64-09</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="boss-panel">
+          <div class="boss-panel-head">Live Runner Output</div>
+          <pre id="bossLogs" class="boss-logs"></pre>
+        </div>
+      </div>
+    </div>
+
+    <footer class="boss-footer">
+      <span>Internal Build Telemetry Console · Read-Only View</span>
+      <button id="btnSecretResume" class="secret-paw" type="button" title="按 Esc 或点此回到摸鱼">v4.12.0 🐾</button>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
